@@ -77,38 +77,51 @@ end
 source.complete = function(self, params, callback)
 	local cursor_
 	local enable = true
-	if
-		(vim.bo.filetype == "go" and require("cmp.config.context").in_treesitter_capture("comment"))
-		or is_cur_and_next_char_quotes()
-	then
+	if (require("cmp.config.context").in_treesitter_capture("comment")) or is_cur_and_next_char_quotes() then
 		enable = false
 	end
 	if not enable then
 		callback({})
 		return
 	end
+	-- callback({})
 	local lsp_params = vim.lsp.util.make_position_params(0, self.client.offset_encoding)
 	lsp_params.context = {}
 	lsp_params.context.triggerKind = params.completion_context.triggerKind
 	lsp_params.context.triggerCharacter = params.completion_context.triggerCharacter
 	local duration_before = nil
-	-- if _G.start_ttt ~= nil then
-	-- 	duration_before = 0.000001 * (vim.loop.hrtime() - _G.start_ttt)
-	-- end
+
+	local mini_snippets_active = function()
+		local cursor = vim.api.nvim_win_get_cursor(0)
+		local extmarks = vim.api.nvim_buf_get_extmarks(
+			0,
+			vim.api.nvim_create_namespace("MiniSnippetsNodes"),
+			0,
+			-1,
+			{ details = true }
+		)
+		for _, mark in ipairs(extmarks) do
+			local detail = mark[4]
+			if
+				detail.hl_group == "MiniSnippetsCurrentReplace"
+				and mark[3] + 1 == cursor[2]
+				and mark[2] + 1 == cursor[1]
+			then
+				return true
+			end
+		end
+		return false
+	end
+
+	if mini_snippets_active() then
+		vim.schedule(function()
+			self:_request("textDocument/completion", lsp_params, function(_, response)
+				callback(response)
+			end)
+		end)
+		return
+	end
 	self:_request("textDocument/completion", lsp_params, function(_, response)
-		-- if _G.start_ttt ~= nil then
-		-- 	local duration = 0.000001 * (vim.loop.hrtime() - _G.start_ttt)
-		-- 	if duration_before then
-		-- 		local d = duration - duration_before
-		-- 		sum = sum + d
-		-- 		if i == 5 then
-		-- 			i = 0
-		-- 			sum = 0
-		-- 		else
-		-- 			i = i + 1
-		-- 		end
-		-- 	end
-		-- end
 		callback(response)
 	end)
 end
